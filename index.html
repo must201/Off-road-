@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Motion Rings</title>
+<style>
+:root{--g:#30D158;--b:#0A84FF;--r:#FF453A}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%;overflow:hidden;background:#111214;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.glass{background:rgba(36,37,42,.6);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid rgba(255,255,255,.12);border-radius:28px}
+.screen{position:fixed;inset:0;display:flex;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left));overflow:auto;animation:pop .5s cubic-bezier(.2,1.4,.4,1)}
+.panel{margin:auto auto 70px;padding:24px;width:min(960px,100%);text-align:center}
+@keyframes pop{from{opacity:0;transform:scale(.94)}}
+h1{font-size:clamp(28px,5vw,56px);letter-spacing:-.02em}
+p{font-size:clamp(15px,2vw,22px);opacity:.75;margin:8px 0;line-height:1.4}
+.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:18px}
+button{font-family:inherit;font-size:clamp(16px,2vw,22px);font-weight:600;color:#fff;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.1);border-radius:22px;padding:14px 24px;cursor:pointer;transition:transform .35s cubic-bezier(.2,1.8,.4,1)}
+button:hover{transform:scale(1.05)}
+button.dwell{transform:scale(1.05);background-image:linear-gradient(var(--g),var(--g));background-repeat:no-repeat;animation:fill 1.2s linear forwards}
+@keyframes fill{from{background-size:0 100%}to{background-size:100% 100%}}
+button.sel,button.main{background:var(--b)}
+.mode{text-align:left;padding:12px}
+.mode b{display:block;font-size:1.2em;margin-bottom:6px}
+.mode small{font-weight:400;opacity:.7;font-size:.75em}
+.mode i{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:linear-gradient(145deg,var(--c),#1c1c1e);font:normal 30px sans-serif;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:14px}
+@media(min-width:700px){.grid{grid-template-columns:repeat(4,1fr)}}
+#avatars button{font-size:28px;padding:6px 12px}
+@media(max-height:520px){.mode small,#status{display:none}.mode i{width:36px;height:36px;font-size:22px;margin:0 0 4px}.panel{padding:10px}h1{font-size:24px}.row{margin-top:8px}.panel button{padding:8px 12px}}
+#island{position:fixed;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));display:flex;gap:14px;pointer-events:none;text-shadow:0 1px 6px #000}
+#island b{font-size:22px;font-variant-numeric:tabular-nums;margin-right:4px}
+#island span{font-size:12px;opacity:.7}
+#combo{color:var(--g)}
+#tools{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:8px;z-index:4}
+#tools button{font-size:15px;padding:10px 14px}
+#msg{z-index:5;position:fixed;left:0;right:0;bottom:90px;text-align:center;font-size:clamp(22px,4vw,44px);font-weight:700;text-shadow:0 2px 12px #000;pointer-events:none}
+.big{font-size:clamp(64px,12vw,128px);font-weight:800;color:var(--g);line-height:1.1}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="island" hidden>
+ <div><b id="score">0</b><span>счёт</span></div>
+ <div><b id="combo">x1</b><span>комбо</span></div>
+ <div><b id="time">60</b><span>секунды</span></div>
+</div>
+<div id="tools"><button id="flip" class="glass">🔄 Камера</button><button id="fit" class="glass">Весь кадр ✓</button><button id="pause" class="glass" hidden>Калибровка / Пауза</button></div>
+<div id="msg"></div>
+
+<div class="screen" id="start"><div class="panel glass">
+ <h1>Motion Rings</h1>
+ <p id="status">Выберите режим. После первого раунда кнопки можно нажимать, удерживая на них руку.</p>
+ <div class="grid">
+ <button class="mode" data-mode="zones"><i style="--c:#30D158">🎯</i><b>Реакция-зоны</b><small>Касайтесь целей руками и ногами</small></button>
+ <button class="mode" data-mode="laser"><i style="--c:#FF453A">⚡</i><b>Laser Dodge</b><small>Приседайте и уклоняйтесь</small></button>
+ <button class="mode" data-mode="rhythm"><i style="--c:#0A84FF">🔮</i><b>Ритм-сферы</b><small>Сбивайте сферы, кроме красных</small></button>
+ <button class="mode" data-mode="fruit"><i style="--c:#FF9F0A">🥷</i><b>Фрукт-ниндзя</b><small>Рубите резким взмахом, не троньте бомбы</small></button>
+ <button class="mode" data-mode="goal"><i style="--c:#64D2FF">🧤</i><b>Вратарь</b><small>Отбивайте мячи руками и ногами</small></button>
+ <button class="mode" data-mode="catch"><i style="--c:#BF5AF2">🧺</i><b>Ловец звёзд</b><small>Ведите корзину между ладонями</small></button>
+ <button class="mode" data-mode="balloons"><i style="--c:#FF375F">🎈</i><b>Шарики</b><small>Лопайте, пока не улетели</small></button>
+ <button class="mode" data-mode="freeze"><i style="--c:#FFD60A">🗿</i><b>Замри!</b><small>Танцуйте на зелёный, замрите на красный</small></button>
+ </div>
+ <p><b>👥 На двоих</b></p>
+ <div class="grid">
+ <button class="mode" data-mode="d_duel"><i style="--c:#30D158">🤺</i><b>Дуэль целей</b><small>Кто быстрее соберёт свои кольца</small></button>
+ <button class="mode" data-mode="d_pong"><i style="--c:#0A84FF">🏓</i><b>Неон-понг</b><small>Ракетка следует за вашей рукой</small></button>
+ <button class="mode" data-mode="d_balloon"><i style="--c:#FF375F">🤝</i><b>Общий шар</b><small>Вместе не дайте шару упасть</small></button>
+ <button class="mode" data-mode="d_squat"><i style="--c:#FF9F0A">🏋️</i><b>Гонка приседаний</b><small>Кто присядет больше за минуту</small></button>
+ </div>
+ <div class="row" id="avatars"></div>
+ <div class="row"><button id="cam" class="sel">Камера</button><button id="mouse">Мышь и клавиши</button><button id="help">Как вывести на ТВ</button></div>
+</div></div>
+
+<div class="screen" id="hint" hidden><div class="panel glass">
+ <h1>Игра на телевизоре</h1>
+ <p>1. Поставьте телефон горизонтально под ТВ, фронтальной камерой к себе.</p>
+ <p>2. iPhone: Пункт управления → «Повтор экрана» → ваш телевизор. Android: «Трансляция экрана».</p>
+ <p>3. Отойдите на 2–3 метра, чтобы в кадре были голова и ноги. Уберите мебель вокруг.</p>
+ <p>Для звука на iPhone выключите беззвучный режим и прибавьте громкость.</p>
+ <div class="row"><button class="main" id="ok">Понятно</button></div>
+</div></div>
+
+<div class="screen" id="result" hidden><div class="panel glass" style="max-width:520px">
+ <h1 id="rTitle">Раунд окончен</h1>
+ <div class="big" id="rScore">0</div>
+ <p id="rInfo"></p>
+ <div class="row"><button class="main" id="again">Играть снова</button><button id="menu">Меню</button></div>
+</div></div>
+
+<script>
+const $=id=>document.getElementById(id), cv=$('c'), x=cv.getContext('2d');
+const G='#30D158',B='#0A84FF',R='#FF453A',CDN='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+let W,H,useCam=true,mode='zones',state='menu',video,lm,pose=null,lastV=-1,lastSeen=0;
+let score=0,streak=0,left=60,count=0,shake=0,spawn=0,items=[],parts=[],lastHit=0,prevPos=-1,clock=0,ac,lock;
+let cal={cx:0,sy:0,s:80,foot:0}, body={head:{x:0,y:0},neck:{x:0,y:0},hip:{x:0,y:0},pts:[],s:80};
+const mouse={x:innerWidth/2,y:innerHeight/2}, keys={};
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+
+function resize(){const d=Math.min(devicePixelRatio||1,1.5);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0);defaultCal()}
+function defaultCal(){const s=Math.min(H*.14,W*.12);cal={cx:W/2,sy:H*.4,s,foot:H*.9}}
+addEventListener('resize',resize);resize();
+addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});
+addEventListener('pointerdown',e=>{mouse.x=e.clientX;mouse.y=e.clientY});
+addEventListener('keydown',e=>{keys[e.code]=1;if(e.code==='Escape'||e.code==='KeyP')togglePause()});
+addEventListener('keyup',e=>keys[e.code]=0);
+
+/* звук */
+function tone(f,d=.12,type='sine',v=.15,delay=0){if(!ac)return;const t=ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(v,t+.008);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}
+const click=()=>tone(900,.05),chime=n=>{const f=880*2**((n%8)/12);tone(f,.4);tone(f*1.5,.5,'sine',.08,.04);tone(f*3,.25,'sine',.03)},bad=()=>tone(150,.3,'triangle',.3);
+function audio(){if(navigator.audioSession)navigator.audioSession.type='playback';ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}
+
+/* камера */
+let whole=true,mirror=true,switching=false;
+async function widest(st){const t=st.getVideoTracks()[0],z=t.getCapabilities?.().zoom;if(z)await t.applyConstraints({advanced:[{zoom:z.min}]}).catch(()=>{})}
+function setMirror(st){mirror=st.getVideoTracks()[0].getSettings().facingMode!=='environment'}
+let toastT;function toast(t){$('msg').textContent=t;clearTimeout(toastT);toastT=setTimeout(()=>{if($('msg').textContent===t)$('msg').textContent=''},3000)}
+async function flip(){
+ if(switching||!useCam)return;switching=true;click();
+ if(state==='play'||state==='count')togglePause();
+ try{
+  await initCam();
+  const list=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+  if(list.length<2){toast('Браузер видит только одну камеру');return}
+  const cur=video.srcObject.getVideoTracks()[0].getSettings().deviceId;
+  const next=list[(list.findIndex(d=>d.deviceId===cur)+1)%list.length];
+  video.srcObject.getTracks().forEach(t=>t.stop());
+  const open=id=>navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:id},width:{ideal:1280},height:{ideal:960}}});
+  let st,ok=true;try{st=await open(next.deviceId)}catch{ok=false;st=await open(cur)}
+  await widest(st);video.srcObject=st;await video.play();setMirror(st);lastV=-1;pose=null;
+  toast(ok?(next.label||'Камера переключена'):'Эта камера не открылась');
+ }catch(e){console.error(e);toast('Не удалось включить камеру')}
+ finally{switching=false}
+}
+async function initCam(){
+ if(!video){const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:960}},audio:false});await widest(stream);
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=stream;await v.play();setMirror(stream);video=v}
+ if(!lm){const {PoseLandmarker,FilesetResolver}=await import(CDN+'/vision_bundle.mjs');
+  const files=await FilesetResolver.forVisionTasks(CDN+'/wasm');
+  const make=delegate=>PoseLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate},runningMode:'VIDEO',numPoses:1});
+  lm=await make('GPU').catch(()=>make('CPU'))}
+}
+function cover(){const vw=video.videoWidth,vh=video.videoHeight,k=(whole?Math.min:Math.max)(W/vw,H/vh);return{w:vw*k,h:vh*k,ox:(W-vw*k)/2,oy:(H-vh*k)/2}}
+function track(){
+ if(useCam&&video&&lm){
+  if(switching||video.readyState<2)return;
+  if(video.currentTime!==lastV){lastV=video.currentTime;const all=lm.detectForVideo(video,performance.now()).landmarks;if(all.length>=(duo()?2:1)){poses=all;pose=all[0];lastSeen=clock}else if(clock-lastSeen>.5)pose=null}
+  if(!pose){body.pts=[];players=[];return}
+  const c=cover(),parse=pose=>{const P=i=>({x:mirror?W-(c.ox+pose[i].x*c.w):c.ox+pose[i].x*c.w,y:c.oy+pose[i].y*c.h,v:pose[i].visibility});
+  const mid=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
+  const a=P(11),b=P(12);
+  return{head:P(0),neck:mid(a,b),hip:mid(P(23),P(24)),s:Math.max(30,Math.hypot(a.x-b.x,a.y-b.y)),pts:[15,16,19,20,27,28,31,32].map(i=>({...P(i),id:i,hand:i<23})).filter(q=>q.v>.5),
+   limbs:[[11,13,15],[12,14,16],[23,25,27],[24,26,28]].map(l=>l.map(P))};};
+  if(duo()){players=poses.slice(0,2).map(parse).sort((a,b)=>a.neck.x-b.neck.x);body=players[0]}else body=parse(pose);
+ }else{
+  const s=cal.s,duck=keys.KeyS||keys.ArrowDown?s:0,lean=((keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0))*s*.8;
+  const bx=mode==='laser'?mouse.x:cal.cx, neck={x:bx+lean*.6,y:cal.sy+duck};
+  body={s,neck,head:{x:bx+lean,y:neck.y-s*.65},hip:{x:bx,y:cal.sy+s*1.5+duck*.5},pts:mode==='laser'?[]:[{...mouse,id:0,hand:true}]};
+  const P=(px,py)=>({x:px,y:py,v:1}),{hip}=body,arm=d=>{const sh=P(neck.x+d*s*.5,neck.y),w=d>0&&mode!=='laser'?P(mouse.x,mouse.y):P(sh.x+d*s*.5,sh.y+s*1.2);return[sh,P((sh.x+w.x)/2+d*s*.2,(sh.y+w.y)/2+s*.2),w]},
+   leg=d=>[P(hip.x+d*s*.3,hip.y),P(hip.x+d*s*(.4+(duck?.5:0)),hip.y+s*(duck?.6:1.1)),P(hip.x+d*s*.45,cal.sy+s*3.6)];
+  body.limbs=[arm(-1),arm(1),leg(-1),leg(1)];
+  if(duo()){key2.x+=((keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0))*9;key2.y+=((keys.ArrowDown?1:0)-(keys.ArrowUp?1:0))*9;
+   players=[mock(W*.27,mouse,keys.KeyS),mock(W*.73,key2,keys.ArrowDown)];body=players[0]}
+ }
+}
+function calibrate(){
+ defaultCal();
+ if(duo()){if(useCam&&players.length>1){const avg=f=>(f(players[0])+f(players[1]))/2;cal={cx:W/2,sy:avg(p=>p.neck.y),s:avg(p=>p.s),foot:H-50}}
+  base=useCam?players.map(p=>p.neck.y):[cal.sy,cal.sy];down=[0,0];return}
+ if(useCam&&pose&&body.pts){const s=body.s;cal={cx:body.neck.x,sy:body.neck.y,s,foot:Math.min(H-40,body.hip.y+s*2.2)}}
+}
+
+/* ход игры */
+function show(id){['start','hint','result'].forEach(i=>$(i).hidden=i!==id);const g=['count','play','pause'].includes(state);$('island').hidden=$('pause').hidden=!g;$('tools').hidden=!useCam&&!g;$('flip').hidden=$('fit').hidden=!useCam}
+async function start(m){
+ audio();click();mode=m;
+ if(useCam){$('status').textContent='Включаю камеру и трекинг…';state='load';
+  try{await initCam();await lm.setOptions({numPoses:duo()?2:1});pose=null}catch(e){console.error(e);state='menu';$('status').textContent=e.name==='NotAllowedError'?'Нет доступа к камере. Откройте игру по https-ссылке в Safari или Chrome и разрешите камеру. В просмотрщике файлов камера не работает.':'Камера или трекинг не запустились. Проверьте интернет или выберите «Мышь и клавиши».';$('status').style.cssText='display:block;color:#FF453A;opacity:1;font-weight:700';$('status').scrollIntoView({block:'center'});return}}
+ score=streak=shake=0;sc=[0,0];left=60;items=[];parts=[];last={};move=0;spawn=.5;prevPos=-1;count=useCam?5:3;state='count';show();hud();
+ try{lock=await navigator.wakeLock?.request('screen')}catch{}
+}
+function togglePause(){
+ if(state==='play'||state==='count'){state='pause';$('pause').textContent='Откалибровать и продолжить';$('msg').textContent='Пауза'}
+ else if(state==='pause'){state='count';count=useCam?5:2;items=[];last={};move=0;$('pause').textContent='Калибровка / Пауза'}
+}
+function finish(){
+ state='end';if(duo()&&mode!=='d_balloon'){$('rScore').textContent=sc.join(' : ');$('rTitle').textContent=sc[0]===sc[1]?'Ничья!':'Победил игрок '+(sc[0]>sc[1]?1:2);$('rInfo').textContent='P1 слева, P2 справа';$('msg').textContent='';show('result');chime(4);lock?.release().catch(()=>{});return}const key='rings_'+mode+(useCam?'':'_mouse'),old=+store.get(key)||0;store.set(key,Math.max(old,score));
+ $('rScore').textContent=score;$('rTitle').textContent=score>old?'Новый рекорд!':'Раунд окончен';
+ $('rInfo').textContent='Рекорд: '+Math.max(old,score);$('msg').textContent='';show('result');chime(4);lock?.release().catch(()=>{});
+}
+const mult=()=>streak>=7?4:streak>=3?2:1;
+function hud(){$('score').textContent=duo()&&mode!=='d_balloon'?sc.join(' : '):score;$('combo').textContent=duo()?'👥':'x'+mult();$('time').textContent=Math.ceil(left)}
+function burst(p,col){for(let i=0;i<28;i++){const a=Math.random()*7,v=100+Math.random()*450;parts.push({x:p.x,y:p.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:1,col})}}
+function hit(p,col){streak++;score+=100*mult();burst(p,col);parts.push({x:p.x,y:p.y,vx:0,vy:-260,t:1,col:'#fff',txt:'+'+100*mult()});shake=6;chime(streak);hud()}
+function fail(p){streak=0;score=Math.max(0,score-50);burst(p,R);shake=18;bad();navigator.vibrate?.(80);hud()}
+
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function segDist(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy)}
+const touches=(o,r,handsOnly)=>body.pts.some(q=>(!handsOnly||q.hand)&&dist(q,o)<r+18);
+
+function ring(p,r,col,fill){x.beginPath();x.arc(p.x,p.y,r,0,7);if(fill){x.globalAlpha=fill;x.fillStyle=col;x.fill()}x.strokeStyle=col;x.globalAlpha=.25;x.lineWidth=22;x.stroke();x.globalAlpha=1;x.lineWidth=7;x.stroke()}
+function line(a,b,col,w,al){x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.strokeStyle=col;x.lineCap='round';x.globalAlpha=al;x.lineWidth=w;x.stroke();x.globalAlpha=1}
+
+function zones(dt){
+ const s=cal.s,cx=cal.cx,cy=cal.sy,cl=(v,m)=>Math.max(60,Math.min(m-60,v));
+ if(!items.length&&(spawn-=dt)<0){
+  const pos=[[cx,cy-s*1.9],[cx-s*2.2,cy],[cx+s*2.2,cy],[cx-s*1.1,cal.foot],[cx+s*1.1,cal.foot]];
+  let i;do i=Math.random()*(useCam?5:3)|0;while(i===prevPos);prevPos=i;
+  items.push({x:cl(pos[i][0],W),y:Math.max(130,cl(pos[i][1],H)),t:0})}
+ for(const o of items){o.t+=dt;const r=Math.max(34,s*.45);ring(o,r*Math.min(1,o.t*5),o.t>2.2?B:G,.15);
+  if(touches(o,r)){if(clock-lastHit>2.5)streak=0;lastHit=clock;hit(o,G);o.dead=1;spawn=.2}
+  else if(o.t>3.5){streak=0;o.dead=1;hud()}}
+}
+function lasers(dt){
+ const s=cal.s;
+ if(!items.length&&(spawn-=dt)<0)items.push({type:['duck','left','right','leanL','leanR'][Math.random()*5|0],t:0,warn:Math.max(1,1.8-(60-left)*.012)});
+ for(const o of items){
+  o.t+=dt;const p=Math.min(1,o.t/o.warn),on=p===1,e=p*p,al=on?1:.45;
+  let a,b,name,struck=false;const headY=cal.sy-s*.65,h=body.head,hr=s*.33;
+  if(o.type==='duck'){a={x:0,y:headY};b={x:W*e,y:headY};name='Присядьте';
+   struck=on&&Math.abs(h.y-headY)<hr}
+  else if(o.type[0]==='l'&&o.type[1]==='e'&&o.type[2]==='a'){const d=o.type==='leanL'?1:-1,bx=cal.cx+d*s*.15;
+   a={x:bx,y:0};b={x:bx,y:(headY+s*.25)*e};name=d>0?'Наклон влево':'Наклон вправо';
+   struck=on&&segDist(h,a,b)<hr}
+  else{const d=o.type==='left'?1:-1,edge=cal.cx+d*s*.35,from=d>0?0:W,cur=from+(edge-from)*e;
+   a={x:cur,y:0};b={x:cur,y:H};name=d>0?'Выпад вправо':'Выпад влево';
+   x.globalAlpha=on?.3:.12;x.fillStyle=R;x.fillRect(Math.min(from,cur),0,Math.abs(cur-from),H);x.globalAlpha=1;
+   struck=on&&[h,body.neck,body.hip].some(q=>d*(q.x-edge)<s*.2)}
+  line(a,b,R,on?34:20,.25*al);line(a,b,R,on?10:5,al);if(on)line(a,b,'#fff',3,1);
+  $('msg').textContent=name;
+  const seen=!useCam||pose;
+  if(struck&&!o.done){o.done=1;fail(h)}
+  if(o.t>o.warn+.6){if(!o.done&&seen)hit(h,G);o.dead=1;spawn=.5;$('msg').textContent=''}
+ }
+}
+function rhythm(dt){
+ const s=cal.s;
+ if((spawn-=dt)<0){spawn=Math.max(.55,1.1-(60-left)*.009);const side=Math.random()<.5?-1:1,trap=Math.random()<.22;
+  items.push({tx:cal.cx+side*s*(.5+Math.random()*1.5),ty:Math.max(130,cal.sy+s*(Math.random()*2-1.2)),t:0,trap,col:trap?R:side<0?B:G})}
+ for(const o of items){o.t+=dt/1.8;const k=o.t*o.t;o.x=W/2+(o.tx-W/2)*k;o.y=H*.3+(o.ty-H*.3)*k;const r=s*.42*(.15+.85*Math.min(k,1.2));
+  ring(o,r,o.col,o.t>.75?.6:.2);
+  if(o.trap){x.fillStyle='#fff';x.font=`800 ${r}px -apple-system`;x.textAlign='center';x.textBaseline='middle';x.fillText('✕',o.x,o.y)}
+  if(o.t>.75&&(touches(o,r,!o.trap)||o.trap&&(dist(body.head,o)<r+s*.25||segDist(o,body.neck,body.hip)<r+s*.3))){o.dead=1;o.trap?fail(o):hit(o,o.col)}
+  else if(o.t>1.15){o.dead=1;if(!o.trap){streak=0;hud()}else if(!useCam||pose){score+=25;hud()}}}
+}
+
+/* аватар */
+let face=store.get('rings_face')||'🤖';
+function emo(c,px,py,size,rot=0){x.save();x.translate(px,py);x.rotate(rot);x.font=`${size}px sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillStyle='#fff';x.fillText(c,0,0);x.restore()}
+function drawAvatar(body,face){
+ const s=body.s,L=body.limbs,col={'🤖':'#64D2FF','🐱':'#FF9F0A','🦊':'#FF6B22','🐼':'#E5E5EA','👽':G,'🦁':'#FFD60A'}[face];
+ x.lineJoin='round';
+ const limb=l=>{if(l.some(q=>q.v<.4))return;for(const [w,c] of [[s*.34,col],[s*.12,'#fff']]){line(l[0],l[1],c,w,.85);line(l[1],l[2],c,w,.85)}};
+ L.forEach(limb);
+ x.beginPath();[L[0][0],L[1][0],L[3][0],L[2][0]].forEach((q,i)=>i?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y));x.closePath();
+ x.globalAlpha=.85;x.fillStyle=x.strokeStyle=col;x.lineWidth=s*.25;x.fill();x.stroke();x.globalAlpha=1;
+ emo('⭐',(body.neck.x*2+body.hip.x)/3,(body.neck.y*2+body.hip.y)/3,s*.4);
+ L.forEach((l,i)=>{if(l[2].v>.4)emo(i<2?'🧤':'👟',l[2].x,l[2].y,s*.5)});
+ emo(face,body.head.x,body.head.y,s*1.05,Math.max(-.5,Math.min(.5,(body.head.x-body.neck.x)/s)));
+}
+
+/* новые игры */
+const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.random()*a.length|0];
+let last={},move=0;
+function every(dt,t,make){if((spawn-=dt)<0){spawn=t;items.push(make())}}
+function fruit(dt){
+ const s=cal.s;
+ every(dt,.8,()=>{const bomb=Math.random()<.18,px=cal.cx+rnd(-2,2)*s,g=H*.8;return{x:px,y:H+40,vx:(cal.cx-px)*.2,vy:-Math.sqrt(2*g*(H+40-rnd(130,cal.sy))),g,e:bomb?'💣':pick(['🍉','🍊','🍎','🍍','🥝']),bomb}});
+ for(const o of items){o.vy+=o.g*dt;o.x+=o.vx*dt;o.y+=o.vy*dt;emo(o.e,o.x,o.y,s*.8,o.y*.01);
+  for(const q of body.pts.filter(q=>q.hand)){const p=last[q.id];if(!p)continue;line(p,q,'#fff',8,.7);
+   if(!o.dead&&dist(p,q)/dt>s*3&&segDist(o,p,q)<s*.45){o.dead=1;o.bomb?fail(o):hit(o,'#FF9F0A')}}
+  if(o.y>H+60&&o.vy>0)o.dead=1}
+}
+function goal(dt){
+ const s=cal.s;
+ every(dt,Math.max(.8,1.5-(60-left)*.012),()=>({tx:cal.cx+rnd(-2.4,2.4)*s,ty:rnd(Math.max(140,cal.sy-s),cal.foot),t:0}));
+ x.strokeStyle='#fff';x.lineWidth=6;x.globalAlpha=.3;x.strokeRect(W*.08,110,W*.84,H-120);x.globalAlpha=1;
+ for(const o of items){o.t+=dt/1.7;const k=o.t*o.t;o.x=W/2+(o.tx-W/2)*k;o.y=H*.35+(o.ty-H*.35)*k;const size=s*(.2+.7*k);
+  emo('⚽',o.x,o.y,size,o.t*9);if(o.t>.8)ring({x:o.tx,y:o.ty},s*.5,'#64D2FF');
+  if(o.t>.8&&touches(o,size/2)){o.dead=1;hit(o,'#64D2FF')}else if(o.t>1.08){o.dead=1;fail(o)}}
+}
+function catcher(dt){
+ const s=cal.s,h=body.pts.filter(q=>q.hand);
+ every(dt,.7,()=>{const bad_=Math.random()<.2;return{x:cal.cx+rnd(-2.5,2.5)*s,y:100,v:H*rnd(.25,.4),e:bad_?'🪨':pick(['⭐','🌟','💎']),bad:bad_}});
+ const b=h.length?{x:h.reduce((a,q)=>a+q.x,0)/h.length,y:h.reduce((a,q)=>a+q.y,0)/h.length}:null;
+ if(b)emo('🧺',b.x,b.y,s*1.2);
+ for(const o of items){o.y+=o.v*dt;emo(o.e,o.x,o.y,s*.6);
+  if(b&&dist(o,b)<s*.6){o.dead=1;o.bad?fail(o):hit(o,'#BF5AF2')}else if(o.y>H)o.dead=1}
+}
+function balloons(dt){
+ const s=cal.s;
+ every(dt,.55,()=>({bx:cal.cx+rnd(-2.6,2.6)*s,y:H+40,v:H*rnd(.18,.32),t:rnd(0,6),gold:Math.random()<.1}));
+ for(const o of items){o.t+=dt;o.y-=o.v*dt;o.x=o.bx+Math.sin(o.t*2)*s*.25;emo(o.gold?'🌟':'🎈',o.x,o.y,s*.8);
+  if(touches(o,s*.3)){o.dead=1;hit(o,o.gold?'#FFD60A':'#FF375F');if(o.gold)score+=300}else if(o.y<80)o.dead=1}
+}
+function freeze(dt){
+ if(!items.length){items.push({red:false,t:rnd(3,5),age:0,tick:0});chime(2)}
+ const o=items[0],J=[body.head,...body.limbs.flatMap(l=>[l[1],l[2]])];
+ if(last.J)move=move*.8+.2*J.reduce((a,q,i)=>a+dist(q,last.J[i]),0)/J.length/dt/body.s;
+ o.t-=dt;o.age+=dt;o.tick+=dt;
+ emo(o.red?'🗿':'💃',W*.12,H*.4,cal.s*1.3);
+ $('msg').textContent=o.red?'Замри!':'Танцуй!';
+ x.strokeStyle=o.red?R:G;x.lineWidth=18;x.strokeRect(9,9,W-18,H-18);
+ if(!o.red&&move>.7&&o.tick>.6){o.tick=0;hit(body.head,G)}
+ if(o.red&&!o.done&&o.age>.8&&move>.55){o.done=1;fail(body.head)}
+ if(o.t<0){if(o.red&&!o.done)hit(body.head,'#FFD60A');Object.assign(o,{red:!o.red,t:o.red?rnd(3,5):rnd(2,3.5),age:0,done:0});o.red?bad():chime(2)}
+}
+function remember(){last={J:body.limbs&&[body.head,...body.limbs.flatMap(l=>[l[1],l[2]])]};for(const q of body.pts)last[q.id]=q}
+for(const f of ['🤖','🐱','🦊','🐼','👽','🦁']){const b=document.createElement('button');b.textContent=f;b.classList.toggle('sel',f===face);
+ b.onclick=()=>{face=f;store.set('rings_face',f);[...$('avatars').children].forEach(c=>c.classList.toggle('sel',c===b));audio();click()};$('avatars').append(b)}
+
+/* на двоих */
+let players=[],poses=[],sc=[0,0],base=[],down=[],key2={x:innerWidth*.73,y:innerHeight*.4};
+const duo=()=>mode.startsWith('d_'),COL=[B,G];
+function mock(px,h,d){const s=cal.s,y=cal.sy+(d?s:0),P=(a,b)=>({x:a,y:b,v:1}),arm=k=>{const sh=P(px+k*s*.5,y),w=k>0?P(h.x,h.y):P(px-s,y+s*1.2);return[sh,P((sh.x+w.x)/2,(sh.y+w.y)/2+s*.2),w]},leg=k=>[P(px+k*s*.3,y+s*1.5),P(px+k*s*.45,y+s*2.5),P(px+k*s*.5,cal.sy+s*3.6)];
+ return{s,neck:P(px,y),head:P(px,y-s*.65),hip:P(px,y+s*1.5),pts:[{x:h.x,y:h.y,hand:true}],limbs:[arm(-1),arm(1),leg(-1),leg(1)]}}
+function point(i,p,n=1){sc[i]+=n;burst(p,COL[i]);chime(sc[i]);hud()}
+function d_duel(dt){
+ const s=cal.s;
+ players.forEach((p,i)=>{
+  const make=()=>({x:Math.max(50,Math.min(W-50,(i?W*.73:W*.27)+rnd(-1.4,1.4)*s)),y:Math.max(140,Math.min(H-50,cal.sy+rnd(-1.8,2)*s))}),o=items[i]||(items[i]=make());
+  ring(o,s*.4,COL[i],.2);if(p.pts.some(q=>dist(q,o)<s*.4+18)){point(i,o);items[i]=make()}})
+}
+function d_pong(dt){
+ const s=cal.s,h=H*.28,top=100;
+ if(!items.length)items.push({x:W/2,y:H/2,vx:(Math.random()<.5?-1:1)*W*.32,vy:rnd(-.3,.3)*H,wait:1});
+ const o=items[0],pad=players.map((p,i)=>{const hands=p.pts.filter(q=>q.hand),y=hands.length?Math.min(...hands.map(q=>q.y)):H/2,px=i?W-40:40;line({x:px,y:y-h/2},{x:px,y:y+h/2},COL[i],20,1);return y});
+ emo('🏐',o.x,o.y,48,o.x*.02);if((o.wait-=dt)>0)return;
+ o.x+=o.vx*dt;o.y+=o.vy*dt;if(o.y<top||o.y>H-20){o.vy*=-1;o.y=Math.max(top,Math.min(H-20,o.y))}
+ const i=o.vx<0?0:1;
+ if(i?o.x>W-65:o.x<65){
+  if(Math.abs(o.y-pad[i])<h/2+24){o.vx*=-1.07;o.vy=(o.y-pad[i])/h*H*.9;o.x=i?W-65:65;burst(o,COL[i]);click()}
+  else{point(1-i,o);items=[]}}
+}
+function d_balloon(dt){
+ const s=cal.s,r=s*.55;
+ if(!items.length)items.push({x:W/2,y:140,vx:rnd(-1,1)*W*.1,vy:0,by:-1,cd:0});
+ const o=items[0];o.cd-=dt;o.vy+=H*.35*dt;o.x+=o.vx*dt;o.y+=o.vy*dt;
+ if(o.x<r||o.x>W-r){o.vx*=-1;o.x=Math.max(r,Math.min(W-r,o.x))}
+ emo('🎈',o.x,o.y,r*2);
+ players.forEach((p,i)=>{const q=[p.head,...p.pts].find(q=>dist(q,o)<r+15);
+  if(q&&o.cd<0){o.cd=.35;o.vy=-H*.55;o.vx=(o.x-q.x)*3+(i?-1:1)*W*.12;const pass=o.by!==i;o.by=i;score+=pass?3:1;burst(o,COL[i]);chime(score);hud()}});
+ if(o.y>H+r){items=[];bad();shake=14}
+}
+function d_squat(dt){
+ players.forEach((p,i)=>{const d=(p.neck.y-base[i])/p.s,px=i?W-50:50;
+  if(!down[i]&&d>.6){down[i]=1;click()}else if(down[i]&&d<.2){down[i]=0;point(i,p.head)}
+  const k=Math.max(0,Math.min(1,d/.6));line({x:px,y:H-60},{x:px,y:H*.3},'#fff',22,.2);line({x:px,y:H-60},{x:px,y:H-60-(H*.7-60)*k},COL[i],22,1)});
+ $('msg').textContent='Присядьте и встаньте';
+}
+
+/* кнопки рукой: удерживайте 1,2 с */
+let dEl=null,dT=0;
+const hands=()=>(duo()&&players.length?players:[body]).flatMap(p=>p.pts.filter(q=>q.hand));
+function dwell(dt){
+ let el=null,pt=null;
+ if(useCam&&state!=='play'&&state!=='count')for(const q of hands()){
+  const e=document.elementFromPoint(q.x,q.y)?.closest('button');if(e){el=e;pt=q;break}}
+ if(el!==dEl){dEl?.classList.remove('dwell');dEl=el;dT=0;el?.classList.add('dwell')}
+ if(el&&(dT+=dt)>1.2){dT=-2;el.click()}
+ if(useCam&&state!=='play')for(const q of hands())ring(q,16,B);
+ if(pt&&dT>0){x.beginPath();x.arc(pt.x,pt.y,30,-1.57,-1.57+dT/1.2*6.28);x.strokeStyle=G;x.lineWidth=7;x.stroke()}
+}
+
+let prev=performance.now();
+function loop(now){
+ requestAnimationFrame(loop);const dt=Math.min(.05,(now-prev)/1000);prev=now;clock+=dt;
+ try{track()}catch(e){console.error(e)}
+ x.clearRect(0,0,W,H);x.save();
+ if(shake>.5){x.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.86}
+ if(useCam&&video&&video.videoWidth){const c=cover();x.save();if(mirror){x.translate(W,0);x.scale(-1,1)}x.drawImage(video,c.ox,c.oy,c.w,c.h);x.restore();x.fillStyle='rgba(12,13,16,.45)';x.fillRect(-20,-20,W+40,H+40)}
+ const game=state==='play'||state==='count';
+ if(game||state==='pause'){
+  if(!useCam||pose){if(duo())players.forEach((p,i)=>{drawAvatar(p,i?(face==='🦊'?'🐼':'🦊'):face);emo(i?'P2':'P1',p.head.x,p.head.y-p.s*.8,28)});else if(body.limbs)drawAvatar(body,face)}
+ }
+ if(state==='count'){
+  if(useCam&&!pose){$('msg').textContent=duo()?'Встаньте вдвоём: P1 слева, P2 справа':'Встаньте так, чтобы вас было видно';count=Math.max(count,3)}
+  else{count-=dt;$('msg').textContent='Замрите прямо: '+Math.ceil(count)}
+  if(count<=0){calibrate();state='play';$('msg').textContent='';click()}
+ }else if(state==='play'){
+  if(useCam&&!pose)$('msg').textContent='Вернитесь в кадр';
+  else if(duo()&&players.length<2)$('msg').textContent='Нужны два игрока';
+  else{if($('msg').textContent==='Вернитесь в кадр')$('msg').textContent='';
+   const sec=Math.ceil(left);left-=dt;if(left>0&&left<10&&Math.ceil(left)!==sec)tone(600,.08);({zones,laser:lasers,rhythm,fruit,goal,catch:catcher,balloons,freeze,d_duel,d_pong,d_balloon,d_squat})[mode](dt);remember();items=items.filter(o=>!o.dead);hud();if(left<=0){left=0;finish()}}
+ }
+ parts=parts.filter(p=>(p.t-=dt*1.6)>0);
+ for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=500*dt;x.globalAlpha=p.t;x.fillStyle=p.col;if(p.txt){x.font='bold 34px sans-serif';x.textAlign='center';x.fillText(p.txt,p.x,p.y)}else{x.beginPath();x.arc(p.x,p.y,7*p.t,0,7);x.fill()}}
+ x.globalAlpha=1;dwell(dt);x.restore();
+}
+requestAnimationFrame(loop);
+
+document.querySelectorAll('.mode').forEach(b=>b.onclick=()=>{if(state==='menu')start(b.dataset.mode)});
+function input(c){useCam=c;pose=null;body.pts=[];$('cam').classList.toggle('sel',c);$('mouse').classList.toggle('sel',!c);audio();click()}
+$('cam').onclick=()=>{input(true);show('start')};
+$('mouse').onclick=()=>{input(false);show('start');$('status').textContent='Мышь ведёт руку. В Laser Dodge мышь двигает тело, S или ↓ приседает, A и D наклоняют.'};
+$('help').onclick=()=>show('hint');
+$('ok').onclick=()=>{store.set('rings_hint',1);show('start');click()};
+$('flip').onclick=flip;
+$('fit').onclick=()=>{whole=!whole;$('fit').textContent=whole?'Весь кадр ✓':'На весь экран';if(state==='play'||state==='count')togglePause();click()};
+$('pause').onclick=()=>{click();togglePause()};
+$('again').onclick=()=>start(mode);
+$('menu').onclick=()=>{state='menu';items=[];parts=[];$('status').textContent='Выберите режим.';show('start');click()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(state==='play'||state==='count'))togglePause()});
+if(!store.get('rings_hint'))show('hint');
+</script>
+</body>
+</html>
